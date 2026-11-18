@@ -1,0 +1,145 @@
+# Memory-Efficient Anomaly Detection for Industrial Visual Inspection
+
+MECE 694 (Applied Computational Intelligence for Engineers) final project, University of Alberta.
+
+The models learn only from **normal** images of a part (MVTec AD `metal_nut`). They flag defective
+images and draw a heatmap of where the defect is. We compare three "normal models" (PCA, k-means,
+k-NN) on two kinds of patch features (a frozen ImageNet-pretrained ResNet-18 vs handcrafted
+HOG / LBP / colour features), and we compress the k-NN memory bank with a genetic algorithm (GA)
+and NSGA-II.
+
+## Research questions
+
+- **RQ1** Which normal model (PCA reconstruction error, k-means distance, k-NN distance) detects and
+  localises defects best, and at what memory / speed cost?
+- **RQ2** How much do the features matter: frozen CNN features vs handcrafted features?
+- **RQ3** How small can the k-NN memory bank become when GA / NSGA-II choose its content, compared
+  with random sampling, greedy coreset sampling and k-means centers of the same size?
+
+## Setup
+
+Python 3.10 or newer.
+
+```bash
+python -m venv .venv
+# Windows:  .venv\Scripts\activate        macOS / Linux:  source .venv/bin/activate
+pip install -r requirements.txt
+python -m pytest -q          # optional: checks the core algorithms in a few seconds
+```
+
+A GPU is optional; everything runs on a laptop CPU. The first run of step 2 downloads the
+ResNet-18 ImageNet weights (about 45 MB).
+
+## Data
+
+```bash
+python scripts/download_data.py
+```
+
+This downloads the `metal_nut` category from the Hugging Face mirror
+[MSherbinii/mvtec-ad-metal-nut](https://huggingface.co/datasets/MSherbinii/mvtec-ad-metal-nut) into
+`data/mvtec/metal_nut/` (original MVTec AD layout: `train/good`, `test/<type>`,
+`ground_truth/<type>`). Another category with the same layout can be placed in `data/mvtec/<name>/`
+and selected with `--category <name>`.
+
+## Run
+
+Every script reads `configs/default.yaml`; `--config configs/quick.yaml` runs smaller searches to
+check that everything works.
+
+| Step | Command | What it does | Main outputs |
+|---|---|---|---|
+| 0 | `python scripts/download_data.py` | download the dataset | `data/mvtec/metal_nut/` |
+| 1 | `python scripts/step1_check_data.py` | counts, masks, example images, synthetic anomalies | `results/metal_nut/data/*.png` |
+| 2 | `python scripts/step2_extract_features.py` | train/val split, CutPaste validation anomalies, patch features | `cache/metal_nut_resnet18.npz` |
+| 3 | `python scripts/step3_tune_on_val.py` | choose each model's parameters on the validation set | `tuning.csv`, `best_params.json` |
+| 4 | `python scripts/step4_final_test.py` | evaluate once on the test set | `test/test_results.csv`, heatmaps, ROC |
+| 5 | `python scripts/step5_memory_compression.py` | memory-bank compression with GA / NSGA-II | `compression/*.csv`, `memory_tradeoff.png` |
+
+For RQ2, run steps 2 to 4 again with `--extractor handcrafted`; step 4 then writes
+`results/metal_nut/summary_test.csv` with both feature types.
+
+Rough run times on a 4-core laptop CPU: step 2 about 1 min, step 3 about 2 min, step 4 about 1 min,
+step 5 about 5 to 10 min (about 1 to 2 min with `quick.yaml`).
+
+## Evaluation protocol
+
+- `train/good` is split (seed 42) into 80 % training and 20 % validation images.
+- Models are fitted on the training images only.
+- Validation = the held-out normal images + one CutPaste synthetic anomaly made from each of them
+  (Li et al., 2021). All parameter choices, the alarm threshold and the GA / NSGA-II fitness use
+  only this set.
+- The official test set (real defects) is used once, in steps 4 and 5, to report results.
+- Metrics: image AUROC, pixel AUROC, recall / FPR / precision / F1 at the threshold
+  (95th percentile of the validation normal scores), per-defect-type results, time per image,
+  model memory.
+
+## Outputs
+
+```
+results/<category>/data/                     step 1 figures
+results/<category>/<extractor>/              step 3: tuning.csv, best_params.json, tuning.png
+results/<category>/<extractor>/test/         step 4: test_results.csv, per_defect.csv, figures
+results/<category>/<extractor>/compression/  step 5: compression.csv, GA / NSGA-II histories, figures
+results/<category>/summary_test.csv          step 4 results of every extractor (RQ2)
+```
+
+## Project structure
+
+```
+configs/       default.yaml (all experiment settings), quick.yaml (small searches)
+scripts/       one entry point per step (download_data.py, step1 ... step5)
+src/
+  config.py        config loading, seeds, output paths
+  data.py          MVTec folder layout, train/validation split, image and mask loading
+  synthetic.py     CutPaste synthetic anomalies
+  features/        cnn.py (frozen ResNet-18), handcrafted.py (HOG-style, LBP, colour)
+  cache.py         feature cache (.npz)
+  models/          base.py (common interface), pca_model.py, kmeans_model.py, knn_model.py
+  memory.py        memory-bank sampling: random, greedy coreset, k-means centers
+  distances.py     blockwise Euclidean / k-NN distances
+  postprocess.py   upsampling, Gaussian smoothing, image score = max of the map
+  metrics.py       AUROC, threshold metrics, per-defect metrics
+  evaluation.py    shared scoring / evaluation code for steps 3-5
+  optimize/        fitness.py, ga.py, nsga2.py
+  visualize.py     figures
+tests/         unit tests of the core algorithms
+docs/          GUIDE_zh.md: detailed explanation (Traditional Chinese)
+```
+
+## Methods
+
+| Method | Role | Implementation |
+|---|---|---|
+| ResNet-18 (frozen, ImageNet weights) | patch feature extractor | torchvision weights; feature pooling is our code |
+| HOG-style gradients, LBP, colour statistics | handcrafted features (RQ2) | our code; LBP codes from scikit-image |
+| CutPaste | synthetic validation anomalies | our code |
+| PCA | normal subspace, reconstruction error | our code (numpy eigen-decomposition) |
+| k-means | normal prototypes, distance to nearest center | scikit-learn KMeans for fitting |
+| k-NN + greedy coreset | memory bank, distance to nearest neighbours | our code |
+| GA, NSGA-II | memory-bank compression (RQ3) | our code |
+| ROC / AUROC | evaluation | scikit-learn for reported metrics, rank-based AUROC for the GA |
+
+## References
+
+- P. Bergmann et al., "MVTec AD: A comprehensive real-world dataset for unsupervised anomaly detection," CVPR 2019.
+- K. Roth et al., "Towards total recall in industrial anomaly detection" (PatchCore), CVPR 2022.
+- C.-L. Li et al., "CutPaste: Self-supervised learning for anomaly detection and localization," CVPR 2021.
+- N. Cohen and Y. Hoshen, "Sub-image anomaly detection with deep pyramid correspondences" (SPADE), arXiv 2020.
+- K. He et al., "Deep residual learning for image recognition," CVPR 2016.
+- N. Dalal and B. Triggs, "Histograms of oriented gradients for human detection," CVPR 2005.
+- T. Ojala et al., "Multiresolution gray-scale and rotation invariant texture classification with local binary patterns," IEEE TPAMI 2002.
+- O. Sener and S. Savarese, "Active learning for convolutional neural networks: A core-set approach," ICLR 2018.
+- K. Deb et al., "A fast and elitist multiobjective genetic algorithm: NSGA-II," IEEE TEC 2002.
+
+## Team contribution
+
+| Member | Main contributions | Share |
+|---|---|---|
+| (name) | | % |
+| (name) | | % |
+
+## Data license
+
+MVTec AD is distributed under CC BY-NC-SA 4.0 (non-commercial use). The dataset is not part of
+this repository; `data/`, `cache/` and `results/` are ignored by git.

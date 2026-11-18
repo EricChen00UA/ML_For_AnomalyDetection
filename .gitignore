@@ -1,0 +1,18 @@
+# data and generated files (each member downloads / regenerates them locally)
+data/*
+!data/.gitkeep
+cache/
+results/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+.pytest_cache/
+
+# editors / OS
+.DS_Store
+Thumbs.db
+.idea/

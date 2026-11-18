@@ -1,0 +1,28 @@
+# Quick configuration: same data, smaller searches. Use it to check that everything runs
+# before launching the full experiments:  python scripts/step3_tune_on_val.py --config configs/quick.yaml
+# 快速版設定：只用來確認程式能跑，正式結果請用 default.yaml。
+
+base: default.yaml            # start from default.yaml and override only the keys below
+
+models:
+  knn:
+    memory_ratio: 0.02
+
+tuning:
+  pca:
+    n_components: [0.90, 0.95]
+  kmeans:
+    n_clusters: [25, 50]
+  knn:
+    k: [1, 3]
+
+compression:
+  budgets: [50, 200]
+  n_candidates: 300
+  max_test_points: 4
+  ga:
+    population: 16
+    generations: 10
+  nsga2:
+    population: 20
+    generations: 10

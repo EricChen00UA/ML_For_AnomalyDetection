@@ -1,0 +1,84 @@
+# Default experiment configuration. Every script reads this file.
+# 所有程式都讀這個設定檔；要改參數就改這裡，不要寫死在程式裡。
+
+seed: 42
+
+data:
+  root: data/mvtec            # folder that contains <category>/train, test, ground_truth
+  category: metal_nut
+  resize: 256                 # resize every image (and mask) to resize x resize ...
+  crop: 224                   # ... then center-crop to crop x crop (the CNN input size)
+  val_ratio: 0.2              # fraction of train/good held out as the validation set
+
+synthetic:                    # CutPaste-style synthetic anomalies (validation set only)
+  per_image: 1                # synthetic anomalies created from each validation image
+  area_ratio: [0.02, 0.10]    # pasted rectangle area relative to the image
+  aspect_ratio: [0.3, 3.3]    # rectangle height/width ratio range
+  scar_prob: 0.5              # probability of a thin, rotated "scar" (scratch-like) patch
+  color_jitter: 0.2           # brightness / color change applied to the pasted patch
+  center_box: 0.7             # paste only inside the central 70% of the image (the object)
+
+features:
+  extractor: resnet18         # resnet18 | handcrafted
+  resnet18:
+    pretrained: true          # ImageNet weights; the network is frozen (never trained)
+    layers: [layer2, layer3]  # 28x28x128 + 14x14x256 -> 28x28x384 patch features
+    neighborhood: 3           # 3x3 local average pooling adds neighborhood context
+    batch_size: 16
+    standardize: false
+  handcrafted:
+    cell_size: 8              # 224 / 8 = 28 x 28 patch grid (same grid as ResNet layer2)
+    hog_bins: 9               # gradient-orientation bins (HOG-style)
+    lbp_points: 8             # LBP neighbors
+    lbp_radius: 1
+    neighborhood: 3
+    standardize: true         # z-score each feature (they have very different scales)
+
+models:
+  max_fit_patches: 50000      # random subsample of training patches used to fit PCA / k-means
+  pca:
+    n_components: 0.95        # float < 1: keep enough components to explain this variance
+  kmeans:
+    n_clusters: 50
+  knn:
+    k: 1                      # anomaly score = mean distance to the k nearest normal patches
+    memory_ratio: 0.10        # fraction of all training patches stored in the memory bank
+    memory_sampler: greedy    # random | greedy (k-center greedy coreset) | kmeans
+
+tuning:                       # step 3: grids searched on the VALIDATION set only
+  pca:
+    n_components: [0.80, 0.90, 0.95, 0.99]
+  kmeans:
+    n_clusters: [10, 25, 50, 100, 200]
+  knn:
+    k: [1, 3, 5]
+
+evaluation:
+  gaussian_sigma: 4           # smoothing of the upsampled anomaly maps (pixels)
+  threshold_quantile: 0.95    # alarm threshold = 95th percentile of validation NORMAL scores
+  n_examples: 8               # test images shown in the heatmap figures
+
+compression:                  # step 5: memory-bank compression (main contribution)
+  budgets: [50, 100, 200, 400, 800]   # memory sizes (number of stored vectors) for baselines
+  n_candidates: 1000          # k-means centers that form the GA / NSGA-II candidate pool
+  patch_label_threshold: 0.3  # a validation patch is "anomalous" if >30% of it is masked
+  max_test_points: 12         # NSGA-II front solutions evaluated on the test set
+  ga:
+    population: 40
+    generations: 60
+    tournament_size: 3
+    crossover_prob: 0.9
+    mutation_prob: null       # null = 1 / n_candidates (about one bit flip per child)
+    elitism: 2
+    size_penalty: 0.2         # fitness = AUROC - size_penalty * kept_fraction
+    init_density: [0.02, 0.5]
+  nsga2:
+    population: 60
+    generations: 60
+    crossover_prob: 0.9
+    mutation_prob: null
+    init_density: [0.005, 0.6]
+
+paths:
+  cache: cache                # extracted features (.npz), not committed to git
+  results: results            # csv tables and figures
