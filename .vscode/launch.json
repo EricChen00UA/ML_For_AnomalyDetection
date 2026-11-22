@@ -1,0 +1,48 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "v5 - Both formal comparisons",
+            "type": "debugpy",
+            "subProcess": false,
+            "request": "launch",
+            "python": "${workspaceFolder}/../project_hog_lbp/.venv/Scripts/python.exe",
+            "program": "${workspaceFolder}/run_pipeline.py",
+            "args": ["--formal-stage", "both"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "v5 - 1. Features and full-bank models",
+            "type": "debugpy",
+            "subProcess": false,
+            "request": "launch",
+            "python": "${workspaceFolder}/../project_hog_lbp/.venv/Scripts/python.exe",
+            "program": "${workspaceFolder}/run_pipeline.py",
+            "args": ["--formal-stage", "models"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "v5 - 2. HSV kNN memory banks",
+            "type": "debugpy",
+            "subProcess": false,
+            "request": "launch",
+            "python": "${workspaceFolder}/../project_hog_lbp/.venv/Scripts/python.exe",
+            "program": "${workspaceFolder}/run_pipeline.py",
+            "args": ["--formal-stage", "banks"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "v5 - Legacy paired synthetic color study",
+            "type": "debugpy",
+            "request": "launch",
+            "python": "${workspaceFolder}/../project_hog_lbp/.venv/Scripts/python.exe",
+            "program": "${workspaceFolder}/run_pipeline.py",
+            "args": ["--color-study", "42", "52", "62"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        }
+    ]
+}
