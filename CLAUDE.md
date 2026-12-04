@@ -135,8 +135,10 @@ mixture, Gaussian smoothing.
 - [ ] Report (at most 10 pages), figures in `report/figures/`, slides, contribution table.
 - [x] Presentation given; ResNet-18 results: kNN 0.978 image / 0.971 pixel AUROC.
 - [x] Code for ViT-B/16, One-Class SVM and GMM (2026-12-03), tested on fake data only.
-- [ ] Run step 3 `--models ocsvm gmm` and step 4 for resnet18; steps 2-4 for vit_b16;
-      the teammate runs step 3 `--models ocsvm gmm` and step 4 for handcrafted.
+- [x] Step 3 `--models ocsvm gmm` + step 4 for resnet18; steps 2-4 for vit_b16 (2026-12-03).
+      Test image AUROC: resnet18 kNN 0.978 / GMM 0.973; vit_b16 GMM 1.000 / PCA 0.998 / kNN 0.994.
+      GMM chose n_components = 8, the top of the grid, for both extractors.
+- [ ] The teammate runs step 3 `--models ocsvm gmm` and step 4 for handcrafted.
 
 ## Git workflow
 
