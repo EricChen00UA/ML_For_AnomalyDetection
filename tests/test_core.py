@@ -1,12 +1,15 @@
 """Fast checks of the core algorithms (no dataset needed):  python -m pytest -q
 基本單元測試：改了核心程式之後跑一次，確認演算法的行為沒有被改壞。"""
 import numpy as np
+import pytest
 from sklearn.metrics import roc_auc_score
+from sklearn.mixture import GaussianMixture
+from sklearn.svm import OneClassSVM
 
 from src.distances import distance_matrix, knn_distance
 from src.memory import greedy_coreset_indices
 from src.metrics import fast_auroc, threshold_metrics
-from src.models import KMeansModel, KNNModel, PCAModel
+from src.models import GMMModel, KMeansModel, KNNModel, OneClassSVMModel, PCAModel
 from src.optimize.fitness import SubsetEvaluator, ValidationObjective
 from src.optimize.nsga2 import crowding_distance, hypervolume_2d, non_dominated_sort
 from src.postprocess import patch_mask_fraction
@@ -89,3 +92,45 @@ def test_patch_mask_fraction_and_subset_evaluator():
     assert evaluator.auroc(np.array([True, False])) == 1.0
     assert evaluator.auroc(np.array([True, True])) == 1.0
     assert evaluator.auroc(np.array([False, True])) == 0.5
+
+
+def test_ocsvm_scoring_matches_sklearn():
+    rng = np.random.default_rng(5)
+    normal = rng.normal(size=(400, 6)).astype(np.float32)
+    queries = np.vstack([rng.normal(size=(20, 6)), rng.normal(size=(5, 6)) * 4]).astype(np.float32)
+    model = OneClassSVMModel(nu=0.1, gamma_scale=3).fit(normal)
+    reference = OneClassSVM(nu=0.1, gamma=model.gamma_).fit(normal)
+    np.testing.assert_allclose(model.score_patches(queries), -reference.decision_function(queries),
+                               rtol=1e-4, atol=1e-4)
+    assert model.score_patches(queries[20:]).min() > model.score_patches(queries[:20]).mean()
+
+
+def test_gmm_scoring_matches_sklearn_and_mahalanobis():
+    rng = np.random.default_rng(6)
+    normal = (rng.normal(size=(600, 5)) * [3, 1, 1, 0.3, 0.3]).astype(np.float32)
+    queries = rng.normal(size=(30, 5)).astype(np.float32)
+    model = GMMModel(n_components=2, seed=0).fit(normal)
+    reference = GaussianMixture(2, covariance_type="full", reg_covar=model.reg_covar_, random_state=0).fit(normal)
+    np.testing.assert_allclose(model.score_patches(queries), -reference.score_samples(queries),
+                               rtol=1e-4, atol=1e-3)
+    # K = 1: a step along a direction with small normal variation costs more than along a large one
+    single = GMMModel(n_components=1).fit(normal)
+    wide, narrow = single.score_patches(np.array([[2, 0, 0, 0, 0], [0, 0, 0, 2, 0]], np.float32))
+    assert narrow > wide
+
+
+def test_vit_extractor_matches_torchvision_forward():
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("torchvision")
+    from src.features.vit import ViTPatchExtractor
+
+    torch.manual_seed(0)
+    extractor = ViTPatchExtractor(blocks=[12], pretrained=False, neighborhood=1, device="cpu")
+    images = np.random.default_rng(7).integers(0, 256, size=(2, 224, 224, 3), dtype=np.uint8)
+    captured = {}
+    extractor.net.encoder.ln.register_forward_hook(lambda module, inp, out: captured.update(out=out))
+    x = torch.from_numpy(images).permute(0, 3, 1, 2).float() / 255.0
+    with torch.no_grad():
+        extractor.net((x - extractor.mean) / extractor.std)            # torchvision's own forward
+    expected = captured["out"][:, 1:].reshape(2, 14, 14, 768).numpy()   # patch tokens after the final norm
+    np.testing.assert_allclose(extractor.extract(images), expected, atol=1e-5)

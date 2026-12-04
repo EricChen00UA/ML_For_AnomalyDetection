@@ -7,6 +7,10 @@ base: default.yaml            # start from default.yaml and override only the ke
 models:
   knn:
     memory_ratio: 0.02
+  ocsvm:
+    max_samples: 3000
+  gmm:
+    max_samples: 5000
 
 tuning:
   pca:
@@ -15,6 +19,10 @@ tuning:
     n_clusters: [25, 50]
   knn:
     k: [1, 3]
+  ocsvm:
+    gamma_scale: [10, 100]
+  gmm:
+    n_components: [1, 2]
 
 compression:
   budgets: [50, 200]

@@ -5,6 +5,7 @@
     python scripts/step3_tune_on_val.py
     python scripts/step3_tune_on_val.py --extractor handcrafted
     python scripts/step3_tune_on_val.py --models knn            # only one model
+    python scripts/step3_tune_on_val.py --models ocsvm gmm      # add models; the others' choices are kept
 Outputs (results/<category>/<extractor>/): tuning.csv, best_params.json, tuning.png,
 val_heatmaps_<model>.png
 """
@@ -73,8 +74,22 @@ def main():
                              memory_sampler=knn["memory_sampler"], memory=memory)
             evaluate("knn", "k", value, model, t.seconds,
                      f"{len(memory)} memory vectors ({knn['memory_sampler']})")
+    if "ocsvm" in args.models:
+        for value in grids["ocsvm"]["gamma_scale"]:
+            with Timer() as t:
+                model = fit_model("ocsvm", {**cfg["models"]["ocsvm"], "gamma_scale": value}, train, cfg)
+            evaluate("ocsvm", "gamma_scale", value, model, t.seconds, f"{model.n_support_} support vectors")
+    if "gmm" in args.models:
+        for value in grids["gmm"]["n_components"]:
+            with Timer() as t:
+                model = fit_model("gmm", {**cfg["models"]["gmm"], "n_components": value}, train, cfg)
+            evaluate("gmm", "n_components", value, model, t.seconds,
+                     "" if model.converged_ else "EM did not converge")
 
     table = pd.DataFrame(rows).assign(value=[str(row["value"]) for row in rows])   # 25, not 25.0
+    if (out / "tuning.csv").exists():   # keep the rows of models not tuned in this run
+        old = pd.read_csv(out / "tuning.csv", dtype={"value": str})
+        table = pd.concat([old[~old["model"].isin(args.models)], table], ignore_index=True)
     df = save_table(table, out / "tuning.csv", "Validation results (normal + synthetic anomalies):")
 
     best_path = out / "best_params.json"

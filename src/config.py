@@ -72,7 +72,7 @@ def base_arg_parser(description: str) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--config", default="configs/default.yaml", help="YAML config file")
     parser.add_argument("--category", default=None, help="override data.category")
-    parser.add_argument("--extractor", default=None, choices=["resnet18", "handcrafted"],
+    parser.add_argument("--extractor", default=None, choices=["resnet18", "vit_b16", "handcrafted"],
                         help="override features.extractor")
     return parser
 

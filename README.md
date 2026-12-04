@@ -3,16 +3,18 @@
 MECE 694 (Applied Computational Intelligence for Engineers) final project, University of Alberta.
 
 The models learn only from **normal** images of a part (MVTec AD `metal_nut`). They flag defective
-images and draw a heatmap of where the defect is. We compare three "normal models" (PCA, k-means,
-k-NN) on two kinds of patch features (a frozen ImageNet-pretrained ResNet-18 vs handcrafted
-HOG / LBP / colour features), and we compress the k-NN memory bank with a genetic algorithm (GA)
-and NSGA-II.
+images and draw a heatmap of where the defect is. We compare five "normal models" (PCA, k-means,
+k-NN, One-Class SVM, Gaussian mixture) on three kinds of patch features (two frozen
+ImageNet-pretrained networks, ResNet-18 and ViT-B/16, and handcrafted HOG / LBP / colour features),
+and we compress the k-NN memory bank with a genetic algorithm (GA) and NSGA-II.
 
 ## Research questions
 
-- **RQ1** Which normal model (PCA reconstruction error, k-means distance, k-NN distance) detects and
-  localises defects best, and at what memory / speed cost?
-- **RQ2** How much do the features matter: frozen CNN features vs handcrafted features?
+- **RQ1** Which normal model (PCA reconstruction error, k-means distance, k-NN distance, One-Class SVM
+  boundary, Gaussian-mixture likelihood) detects and localises defects best, and at what memory /
+  speed cost?
+- **RQ2** How much do the features matter: frozen CNN (ResNet-18) vs frozen transformer (ViT-B/16)
+  vs handcrafted features?
 - **RQ3** How small can the k-NN memory bank become when GA / NSGA-II choose its content, compared
   with random sampling, greedy coreset sampling and k-means centers of the same size?
 
@@ -56,8 +58,17 @@ check that everything works.
 | 4 | `python scripts/step4_final_test.py` | evaluate once on the test set | `test/test_results.csv`, heatmaps, ROC |
 | 5 | `python scripts/step5_memory_compression.py` | memory-bank compression with GA / NSGA-II | `compression/*.csv`, `memory_tradeoff.png` |
 
-For RQ2, run steps 2 to 4 again with `--extractor handcrafted`; step 4 then writes
-`results/metal_nut/summary_test.csv` with both feature types.
+For RQ2, run steps 2 to 4 again with `--extractor vit_b16` and with `--extractor handcrafted`;
+step 4 then writes `results/metal_nut/summary_test.csv` with every feature type. The first ViT run
+downloads about 330 MB of weights.
+
+To add a model to features that were already tuned, tune only the new models (the other models'
+rows in `tuning.csv` and `best_params.json` are kept), then run step 4 for all models:
+
+```bash
+python scripts/step3_tune_on_val.py --models ocsvm gmm
+python scripts/step4_final_test.py
+```
 
 Rough run times on a 4-core laptop CPU: step 2 about 1 min, step 3 about 2 min, step 4 about 1 min,
 step 5 about 5 to 10 min (about 1 to 2 min with `quick.yaml`).
@@ -93,9 +104,10 @@ src/
   config.py        config loading, seeds, output paths
   data.py          MVTec folder layout, train/validation split, image and mask loading
   synthetic.py     CutPaste synthetic anomalies
-  features/        cnn.py (frozen ResNet-18), handcrafted.py (HOG-style, LBP, colour)
+  features/        cnn.py (frozen ResNet-18), vit.py (frozen ViT-B/16), handcrafted.py (HOG-style, LBP, colour)
   cache.py         feature cache (.npz)
-  models/          base.py (common interface), pca_model.py, kmeans_model.py, knn_model.py
+  models/          base.py (common interface), pca_model.py, kmeans_model.py, knn_model.py,
+                   ocsvm_model.py, gmm_model.py
   memory.py        memory-bank sampling: random, greedy coreset, k-means centers
   distances.py     blockwise Euclidean / k-NN distances
   postprocess.py   upsampling, Gaussian smoothing, image score = max of the map
@@ -112,11 +124,14 @@ docs/          GUIDE_zh.md: detailed explanation (Traditional Chinese)
 | Method | Role | Implementation |
 |---|---|---|
 | ResNet-18 (frozen, ImageNet weights) | patch feature extractor | torchvision weights; feature pooling is our code |
+| ViT-B/16 (frozen, ImageNet weights) | second patch feature extractor (RQ2) | torchvision weights; token extraction and pooling are our code |
 | HOG-style gradients, LBP, colour statistics | handcrafted features (RQ2) | our code; LBP codes from scikit-image |
 | CutPaste | synthetic validation anomalies | our code |
 | PCA | normal subspace, reconstruction error | our code (numpy eigen-decomposition) |
 | k-means | normal prototypes, distance to nearest center | scikit-learn KMeans for fitting |
 | k-NN + greedy coreset | memory bank, distance to nearest neighbours | our code |
+| One-Class SVM (RBF kernel) | boundary around the normal patches | scikit-learn OneClassSVM for fitting; scoring is our code |
+| Gaussian mixture (full covariance) | normal density, negative log-likelihood | scikit-learn GaussianMixture for fitting; scoring is our code |
 | GA, NSGA-II | memory-bank compression (RQ3) | our code |
 | ROC / AUROC | evaluation | scikit-learn for reported metrics, rank-based AUROC for the GA |
 
