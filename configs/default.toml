@@ -8,7 +8,7 @@ val_fraction = 0.20
 [pipeline]
 output_root = "../results"
 protocol = "team"   # Use "extended" for the v2 mixed validation and top-k experiments.
-detector = "all"  # all / pca / kmeans / memory_knn
+detector = "all"  # The team comparison includes PCA, k-means, full kNN, one-class SVM and GMM.
 pca_components = 100
 feature_set = "hog_lbp"  # Single-run descriptor. Choices include hog_lbp_lab, hog_lbp_hsv and hog_lbp_rgb.
 threads = 4
@@ -23,7 +23,7 @@ clusters = 32
 neighbors = 1
 
 [team]
-formal_comparisons_by_default = true  # Run the full-bank model matrix and the nested five-bank HSV comparison.
+formal_comparisons_by_default = true  # Run the four-descriptor, five-detector model matrix.
 compare_features_by_default = true  # Evaluate every registered descriptor unless --feature-set selects one.
 knn_baseline = "full"  # The formal comparisons always retain every normal patch in their reference arm.
 resize = 256
@@ -37,6 +37,12 @@ n_examples = 8
 pca_grid = [0.80, 0.90, 0.95, 0.99]
 kmeans_grid = [10, 25, 50, 100, 200]
 knn_grid = [1, 3, 5]
+svm_fit_patches = 10000
+svm_nu = 0.10
+svm_kernel_scale_grid = [1, 3, 10, 30, 100, 300]  # gamma = g / (dimension * training variance).
+gmm_fit_patches = 20000
+gmm_components_grid = [1, 2, 4, 8]
+gmm_reg_fraction = 0.01  # Multiply the mean per-feature training variance and add to each covariance diagonal.
 area_ratio = [0.02, 0.10]
 aspect_ratio = [0.3, 3.3]
 scar_prob = 0.5
@@ -52,7 +58,7 @@ pooling_top_k = [1, 4, 16]  # Compare max pooling with means of the 4 and 16 hig
 search = "fixed"  # Keep detector hyperparameters fixed, or use "grid" to search them as well.
 
 [memory_compression]
-enabled = true             # Evaluate compression strategies and capacity controls alongside the full bank.
+enabled = false            # The report uses the full reference bank.
 candidate_pool_size = 2000  # GA and NSGA-II share MiniBatchKMeans centers from normal training features.
 min_vectors = 64
 max_vectors = 256
