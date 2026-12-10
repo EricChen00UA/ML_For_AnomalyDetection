@@ -45,7 +45,7 @@ def flatten_patch_batch(feature_maps: np.ndarray, feature_dimension: int) -> np.
 
 
 def team_fit_subset(training_patches: np.ndarray, seed: int, max_fit: int = 50_000) -> np.ndarray:
-    """Return the team's sorted random fit sample for PCA and k-means."""
+    """Sample normal training patches without replacement and preserve their source order."""
     if max_fit < 1:
         raise ValueError("The team fit sample limit must be at least 1.")
     if len(training_patches) <= max_fit:
