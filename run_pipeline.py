@@ -87,7 +87,7 @@ def main() -> None:
             formal = args.formal_stage
             if not formal and settings.team.formal_comparisons_by_default and settings.detector == "all":
                 if not args.data_check and args.feature_set is None:
-                    formal = "models" if args.compare_features or not settings.memory_compression.enabled else "both"
+                    formal = "models"
             if formal:
                 from hog_lbp.formal_pipeline import run_formal_comparison
 
