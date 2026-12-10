@@ -14,7 +14,7 @@ from .calibration import bounded_threshold, calibration_row
 from .color_features import FEATURE_SETS
 from .config import Settings, validate_settings
 from .data import load_samples
-from .detectors.team_registry import TEAM_DETECTORS, fitted_candidates
+from .detectors.team_registry import fitted_candidates, team_model_spec
 from .reporting import save_csv, save_json
 from .team_data import prepare_features, validation_images
 from .team_scoring import score_team_features
@@ -258,7 +258,7 @@ def run_color_study(
         raise ValueError("A shared validation archive matches one normal split. Use a single color-study seed.")
     if archive is not None and not archive.is_file():
         raise FileNotFoundError(f"The shared validation archive does not exist: {archive}")
-    settings = replace(settings, protocol="team", team=replace(settings.team, synthetic_mode="mixed", knn_baseline="greedy"))
+    settings = replace(settings, protocol="team", team=replace(settings.team, synthetic_mode="mixed"))
     validate_settings(settings)
     target_fpr = settings.team.target_fpr if settings.team.target_fpr is not None else 0.05
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S_%fZ")
@@ -267,9 +267,9 @@ def run_color_study(
     status = output / "run_status.json"
     save_json(output / "study_config.json", {
         "category": settings.category, "seeds": seeds, "feature_sets": feature_sets, "selection_modes": MODES,
-        "assessment_kinds": KINDS, "bank_ratio": settings.team.knn_memory_ratio,
-        "model_grids": {TEAM_DETECTORS[m].report_name: {TEAM_DETECTORS[m].parameter: TEAM_DETECTORS[m].grid(settings.team)}
-                        for m in settings.methods},
+        "assessment_kinds": KINDS, "bank_ratio": 1.0 if settings.team.knn_baseline == "full" else settings.team.knn_memory_ratio,
+        "model_grids": {spec.report_name: {spec.parameter: spec.grid(settings.team)}
+                        for spec in (team_model_spec(m, settings.team) for m in settings.methods)},
         "val_fraction": settings.val_fraction, "team_settings": asdict(settings.team),
         "gaussian_sigma": settings.gaussian_sigma, "threads": settings.threads,
         "target_normal_fpr": target_fpr, "shared_validation_archive": str(archive.resolve()) if archive else None,

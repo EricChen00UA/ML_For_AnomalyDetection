@@ -20,7 +20,7 @@ from .features import feature_dimension
 from .inference_benchmark import score_in_worker
 from .preprocessing import load_mask
 from .reporting import save_csv, save_json, save_patch_scoremaps
-from .team_comparison import save_feature_comparison
+from .team_comparison import save_feature_comparison, select_feature_per_model
 from .team_data import prepare_features, prepare_test_features, team_rgb, validation_images
 from .team_scoring import score_team_features
 from .team_validation import Choice, tune_team_models
@@ -244,6 +244,7 @@ def run_team_pipeline(
             frozen[feature] = _freeze_feature(replace(settings, feature_set=feature), train, val, paired,
                                               archive, folder, validation_only=validation_only)
         if comparison:
+            selected_features = select_feature_per_model(output, frozen)
             save_csv(output / "validation_calibration.csv", [
                 {"extractor": feature, "model": name, "params": json.dumps(choice.params),
                  "validation_mean_auroc": choice.mean_auroc, **choice.calibration}
@@ -262,7 +263,7 @@ def run_team_pipeline(
                 results[feature] = _test(test, images, masks, scaling, pretest_count, choices,
                                          replace(settings, feature_set=feature), folders[feature])
             if comparison:
-                save_feature_comparison(output, results, metadata["models"], test)
+                save_feature_comparison(output, results, metadata["models"], test, settings.category, selected_features)
     save_json(status, {"complete": True, "stage": "validation_finished" if validation_only else "finished",
                        "feature_sets": features, "models": metadata["models"],
                        "evaluated_test_combinations": 0 if validation_only else len(features) * len(settings.methods)})

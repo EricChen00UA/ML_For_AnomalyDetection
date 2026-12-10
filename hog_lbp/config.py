@@ -31,6 +31,12 @@ class TeamSettings:
     pca_grid: tuple[int | float, ...] = (0.80, 0.90, 0.95, 0.99)
     kmeans_grid: tuple[int, ...] = (10, 25, 50, 100, 200)
     knn_grid: tuple[int, ...] = (1, 3, 5)
+    svm_fit_patches: int = 10_000
+    svm_nu: float = 0.1
+    svm_kernel_scale_grid: tuple[float, ...] = (1, 3, 10, 30, 100, 300)
+    gmm_fit_patches: int = 20_000
+    gmm_components_grid: tuple[int, ...] = (1, 2, 4, 8)
+    gmm_reg_fraction: float = 0.01
     area_ratio: tuple[float, float] = (0.02, 0.10)
     aspect_ratio: tuple[float, float] = (0.3, 3.3)
     scar_prob: float = 0.5
@@ -38,7 +44,7 @@ class TeamSettings:
     center_box: float = 0.7
     max_tries: int = 10
     compare_features_by_default: bool = False
-    knn_baseline: str = "greedy"
+    knn_baseline: str = "full"
     formal_comparisons_by_default: bool = False
 
     @property
@@ -53,14 +59,22 @@ class TeamSettings:
             raise ValueError("[team] knn_baseline must be full or greedy.")
         if type(self.resize) is not int or type(self.crop) is not int or self.crop != 224 or self.resize < self.crop:
             raise ValueError("The team HOG + LBP protocol needs a 224-pixel crop and an integer resize at least as large.")
-        for name in ("max_fit_patches", "n_examples", "max_tries"):
+        for name in ("max_fit_patches", "n_examples", "max_tries", "svm_fit_patches", "gmm_fit_patches"):
             value = getattr(self, name)
             if type(value) is not int or value < 1:
                 raise ValueError(f"[team] {name} must be a positive integer.")
-        for name in ("kmeans_grid", "knn_grid"):
+        for name in ("kmeans_grid", "knn_grid", "gmm_components_grid"):
             values = getattr(self, name)
             if not values or any(type(value) is not int or value < 1 for value in values):
                 raise ValueError(f"[team] {name} must contain positive integers.")
+        if not self.svm_kernel_scale_grid or any(
+            type(g) not in (float, int) or not 0 < g < float("inf") for g in self.svm_kernel_scale_grid
+        ):
+            raise ValueError("[team] svm_kernel_scale_grid must contain positive finite scales.")
+        if type(self.svm_nu) not in (float, int) or not 0 < self.svm_nu < 1:
+            raise ValueError("[team] svm_nu must lie strictly between zero and one.")
+        if type(self.gmm_reg_fraction) not in (float, int) or not 0 < self.gmm_reg_fraction < float("inf"):
+            raise ValueError("[team] gmm_reg_fraction must be positive and finite.")
         if not self.pca_grid or any(
             not (type(value) is int and value >= 1 or type(value) is float and 0 < value < 1)
             for value in self.pca_grid
@@ -171,7 +185,8 @@ def load_settings(
     if "benchmark_sizes" in compression:
         compression["benchmark_sizes"] = tuple(compression["benchmark_sizes"])
     team_config = config.get("team", {}).copy()
-    for key in ("pca_grid", "kmeans_grid", "knn_grid", "area_ratio", "aspect_ratio"):
+    for key in ("pca_grid", "kmeans_grid", "knn_grid", "area_ratio", "aspect_ratio",
+                "svm_kernel_scale_grid", "gmm_components_grid"):
         if key in team_config:
             team_config[key] = tuple(team_config[key])
     if team_synthetic is not None:

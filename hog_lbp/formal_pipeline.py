@@ -19,7 +19,7 @@ from .features import feature_dimension
 from .inference_benchmark import benchmark_environment
 from .reporting import save_csv, save_json
 from .team_banks import BANK_FEATURE, PRIMARY_BANKS, fit_bank_comparison
-from .team_comparison import save_feature_comparison
+from .team_comparison import save_feature_comparison, select_feature_per_model
 from .team_data import prepare_features, prepare_test_features, team_rgb, validation_images
 from .team_pipeline import (evaluate_team_test, freeze_team_models, load_team_mask, save_dataset_previews,
                             save_frozen_models, save_team_inputs)
@@ -29,7 +29,7 @@ MODEL_FOLDER = "01_feature_model_comparison"
 BANK_FOLDER = "02_hsv_knn_memory"
 
 
-def _official_test(output, settings, test, pretest_count, frozen, extra_banks, stage):
+def _official_test(output, settings, test, pretest_count, frozen, extra_banks, stage, selected_features):
     """Transform each test image once per descriptor and benchmark every unique model exactly once."""
     started = perf_counter()
     images = np.stack([team_rgb(s, settings) for s in test])
@@ -54,7 +54,7 @@ def _official_test(output, settings, test, pretest_count, frozen, extra_banks, s
             del features
         if stage in ("both", "models"):
             names = [team_model_spec(method, settings.team).report_name for method in settings.methods]
-            save_feature_comparison(output / MODEL_FOLDER, results, names, test)
+            save_feature_comparison(output / MODEL_FOLDER, results, names, test, settings.category, selected_features)
             save_json(output / MODEL_FOLDER / "stage_status.json", {"complete": True, "stage": "tested",
                       "test_rows": sum(len(arms) for arms in results.values())})
         if extra_banks:
@@ -71,7 +71,7 @@ def _official_test(output, settings, test, pretest_count, frozen, extra_banks, s
                       "primary_rows": len(PRIMARY_BANKS), "matched_control_models": len(records) - len(PRIMARY_BANKS)})
 
 
-def run_formal_comparison(settings: Settings, stage: str = "both", *, archive: Path | None = None,
+def run_formal_comparison(settings: Settings, stage: str = "models", *, archive: Path | None = None,
                           validation_only: bool = False) -> Path:
     """Freeze all requested models and bank choices before using official test images or masks."""
     if stage not in ("both", "models", "banks"):
@@ -114,7 +114,8 @@ def run_formal_comparison(settings: Settings, stage: str = "both", *, archive: P
         frozen, extra_banks = {}, {}
         bank_data = None
         # Share the single set of synthetic pairs across all representations and bank strategies.
-        for feature in features:
+        # Fit the report's HSV reference first. Keep the published row order for descriptor tie-breaking and plots.
+        for feature in sorted(features, key=lambda name: name != "hog_lbp_hsv"):
             arm = replace(settings, feature_set=feature)
             folder = output / "features" / feature
             save_json(status, {"complete": False, "stage": "feature_validation", "feature_set": feature})
@@ -129,7 +130,10 @@ def run_formal_comparison(settings: Settings, stage: str = "both", *, archive: P
             if feature == BANK_FEATURE and with_banks:
                 bank_data = data
             del data
+        frozen = {feature: frozen[feature] for feature in features}
+        selected_features = {}
         if with_models:
+            selected_features = select_feature_per_model(output / MODEL_FOLDER, frozen)
             save_csv(output / MODEL_FOLDER / "validation_calibration.csv", [
                 {"extractor": feature, "model": name, "params": json.dumps(c.params),
                  "validation_image_auroc": c.image_auroc, "validation_pixel_auroc": c.pixel_auroc,
@@ -148,7 +152,7 @@ def run_formal_comparison(settings: Settings, stage: str = "both", *, archive: P
         save_dataset_previews(output / "data", train, test, paired, settings)
         if not validation_only:
             _official_test(output, settings, test, len(train) + len(val) + len(paired["syn_images"]),
-                           frozen, extra_banks, stage)
+                           frozen, extra_banks, stage, selected_features)
     completed = "validation_finished" if validation_only else "finished"
     feature_rows = len(features) * len(models) if with_models and not validation_only else 0
     bank_rows = len(PRIMARY_BANKS) if with_banks and not validation_only else 0

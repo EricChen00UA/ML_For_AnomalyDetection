@@ -101,12 +101,11 @@ def team_validation_predictions(
 
 def _report_calibration(
     output: Path, choices: dict[str, Choice], data: dict, labels: np.ndarray,
-    candidates: list[dict], candidate_scores: list[dict],
+    candidates: list[dict], candidate_scores: list[dict], selected_values: dict[str, str],
 ) -> None:
     for table in (candidates, candidate_scores):
         for row in table:
-            selected = choices[row["model"]].params[row["param"]]
-            row["selected"] = row["value"] == str(selected)
+            row["selected"] = row["value"] == selected_values[row["model"]]
     save_csv(output / "tuning_calibration.csv", candidates)
     save_csv(output / "tuning_validation_scores.csv", candidate_scores)
     winners = {row["model"]: row for row in candidates if row["selected"]}
@@ -136,7 +135,7 @@ def _report_calibration(
 
 def tune_team_models(data: dict, settings: Settings, output: Path) -> dict[str, Choice]:
     batch = ValidationBatch.from_data(data)
-    rows, choices = [], {}
+    rows, choices, selected_values = [], {}, {}
     elapsed, grid_fit = {}, {}
     full_grids = {}
     shared_seconds = 0.0
@@ -169,6 +168,7 @@ def tune_team_models(data: dict, settings: Settings, output: Path) -> dict[str, 
         print(f"      {name} {param}={value}: image {choice.image_auroc:.4f}, pixel {choice.pixel_auroc:.4f}", flush=True)
         if name not in choices or choice.mean_auroc > choices[name].mean_auroc:
             choices[name] = choice
+            selected_values[name] = str(value)
     for name, winner in choices.items():
         winner.validation_seconds = elapsed[name]
         winner.other_candidate_fit_seconds = max(0.0, grid_fit[name] - winner.fit_seconds)
@@ -176,5 +176,5 @@ def tune_team_models(data: dict, settings: Settings, output: Path) -> dict[str, 
     best["selection"] = "Maximize mean validation AUROC across image and pixel scores."
     save_team_tuning(output, rows, best, {name: choice.examples for name, choice in choices.items()})
     save_json(output / "frozen_thresholds.json", {name: choice.threshold for name, choice in choices.items()})
-    _report_calibration(output, choices, data, batch.labels, calibration_candidates, candidate_scores)
+    _report_calibration(output, choices, data, batch.labels, calibration_candidates, candidate_scores, selected_values)
     return choices

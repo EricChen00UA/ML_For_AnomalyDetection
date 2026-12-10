@@ -241,7 +241,8 @@ def _save_tuning_plot(path: Path, rows: list[dict]) -> None:
         positions = np.arange(len(candidates))
         for metric, marker in series:
             axis.plot(positions, [row[metric] for row in candidates], marker, label=metric.replace("_", " "))
-        axis.set_xticks(positions, values)
+        angle = 55 if len(values) > 5 else 0
+        axis.set_xticks(positions, values, rotation=angle, ha="right" if angle else "center", fontsize=8)
         axis.set(title=name, xlabel=candidates[0]["param"])
         axis.grid(alpha=0.3)
     axes[0].set_ylabel("validation AUROC")
