@@ -1,0 +1,34 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "v7 - Five detectors on handcrafted features",
+            "type": "debugpy",
+            "subProcess": false,
+            "request": "launch",
+            "python": "${workspaceFolder}/../project_hog_lbp/.venv/Scripts/python.exe",
+            "program": "${workspaceFolder}/run_pipeline.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "args": [
+                "--formal-stage",
+                "models"
+            ]
+        },
+        {
+            "name": "v7 - Select parameters on validation only",
+            "type": "debugpy",
+            "subProcess": false,
+            "request": "launch",
+            "python": "${workspaceFolder}/../project_hog_lbp/.venv/Scripts/python.exe",
+            "program": "${workspaceFolder}/run_pipeline.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "args": [
+                "--formal-stage",
+                "models",
+                "--validation-only"
+            ]
+        }
+    ]
+}

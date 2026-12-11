@@ -119,6 +119,14 @@ tests/         unit tests of the core algorithms
 docs/          GUIDE_zh.md: detailed explanation (Traditional Chinese)
 ```
 
+## Handcrafted features (hog_lbp)
+
+`hog_lbp/` is a separate handcrafted-feature pipeline (HOG + LBP with Lab / HSV / RGB colour
+statistics) that compares the five normal models (PCA, k-means, k-NN, One-Class SVM, GMM) on
+metal_nut. It has its own entry point (`run_pipeline.py`), config (`configs/default.toml`) and
+regression tests (`tests/test_formal_comparisons.py`). See [hog_lbp/README.md](hog_lbp/README.md)
+for how to run it and how to read its results.
+
 ## Methods
 
 | Method | Role | Implementation |
