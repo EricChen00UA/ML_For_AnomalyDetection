@@ -197,8 +197,8 @@ this section.
 
 | Member | Main contributions | Share |
 |---|---|---|
-| (name) | | % |
-| (name) | | % |
+| Yuto Chen |Pretrained Model extraction, PCA, k-means, kNN clustering  | 50% |
+| Xianyi Xia |Handcraft Extraction, OCSVM, GMM | 50% |
 
 ## Data license
 
