@@ -1,12 +1,15 @@
 # Memory-Efficient Anomaly Detection for Industrial Visual Inspection
 
+**Authors:** Yuto (Eric) Chen, XianYi Xia
+
 MECE 694 (Applied Computational Intelligence for Engineers) final project, University of Alberta.
 
 The models learn only from **normal** images of a part (MVTec AD `metal_nut`). They flag defective
 images and draw a heatmap of where the defect is. We compare five "normal models" (PCA, k-means,
 k-NN, One-Class SVM, Gaussian mixture) on three kinds of patch features (two frozen
-ImageNet-pretrained networks, ResNet-18 and ViT-B/16, and handcrafted HOG / LBP / colour features),
-and we compress the k-NN memory bank with a genetic algorithm (GA) and NSGA-II.
+ImageNet-pretrained networks, ResNet-18 and ViT-B/16, and handcrafted HOG / LBP / colour features).
+Memory-bank compression with a genetic algorithm (GA) and NSGA-II (step 5) is included in the code
+as an additional experiment but is not reported in the final report.
 
 ## Research questions
 
@@ -124,8 +127,42 @@ docs/          GUIDE_zh.md: detailed explanation (Traditional Chinese)
 `hog_lbp/` is a separate handcrafted-feature pipeline (HOG + LBP with Lab / HSV / RGB colour
 statistics) that compares the five normal models (PCA, k-means, k-NN, One-Class SVM, GMM) on
 metal_nut. It has its own entry point (`run_pipeline.py`), config (`configs/default.toml`) and
-regression tests (`tests/test_formal_comparisons.py`). See [hog_lbp/README.md](hog_lbp/README.md)
-for how to run it and how to read its results.
+regression tests (`tests/test_formal_comparisons.py`).
+
+How to run it:
+
+1. Complete [Setup](#setup) and [Data](#data) first, so that the dataset is in `data/mvtec/metal_nut/`:
+
+   ```bash
+   pip install -r requirements.txt
+   python scripts/download_data.py
+   ```
+
+2. From the repository root, run the full comparison (validation, parameter selection and the
+   official test):
+
+   ```bash
+   python run_pipeline.py
+   ```
+
+   To run only validation and parameter selection (no test-set scoring), add `--validation-only`:
+
+   ```bash
+   python run_pipeline.py --validation-only
+   ```
+
+3. Settings (data path, descriptors, parameter grids) are in `configs/default.toml`. Its paths are
+   relative to the `configs/` folder; `[data].root = "../data/mvtec"` points to the dataset above.
+
+4. Results are written to `results/metal_nut/formal_comparisons/<timestamp>/` (one new folder per
+   run; `results/` is not tracked by git).
+
+5. `python -m pytest -q` runs both test suites: `tests/test_core.py` (main pipeline) and
+   `tests/test_formal_comparisons.py` (hog_lbp).
+
+[hog_lbp/README.md](hog_lbp/README.md) is the teammate's original description of the pipeline and
+its results. Its commands and paths were written for a standalone folder; where they differ, follow
+this section.
 
 ## Methods
 

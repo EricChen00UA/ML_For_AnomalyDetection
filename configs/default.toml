@@ -1,6 +1,6 @@
 # Paths are relative to the directory containing this configuration file.
 [data]
-root = "../../Dataset"
+root = "../data/mvtec"
 category = "metal_nut"
 seed = 42
 val_fraction = 0.20
