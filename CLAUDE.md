@@ -138,11 +138,14 @@ mixture, Gaussian smoothing.
 - [x] Step 3 `--models ocsvm gmm` + step 4 for resnet18; steps 2-4 for vit_b16 (2026-12-03).
       Test image AUROC: resnet18 kNN 0.978 / GMM 0.973; vit_b16 GMM 1.000 / PCA 0.998 / kNN 0.994.
       GMM chose n_components = 8, the top of the grid, for both extractors.
-- [ ] The teammate runs step 3 `--models ocsvm gmm` and step 4 for handcrafted.
+- [x] The teammate runs step 3 `--models ocsvm gmm` and step 4 for handcrafted.
+- [x] Handcrafted features are implemented by the teammate's `hog_lbp` package, now merged; see
+      `hog_lbp/README.md` for how to run it.
 
 ## Git workflow
 
-- Branch per task (`feature/<short-name>`), pull request, the other member reviews before merge.
+- Branch per task (`feature/<short-name>`). Work on a feature branch; merge into main with --no-ff
+  after tests pass. Pull requests are optional.
 - Suggested ownership: Member A = `src/features`, `src/models`, steps 2-4, RQ1/RQ2 writing;
   Member B = `src/optimize`, `src/memory.py`, step 5, RQ3 writing and figures. Shared: config,
   evaluation, README, report.
