@@ -22,6 +22,7 @@
    - 5.5 k-NN 與記憶庫 (memory bank)
    - 5.6 後處理與評估指標
    - 5.7 GA 與 NSGA-II（記憶庫壓縮）
+   - 5.8 One-Class SVM 與 GMM（報告後新增的兩個正常模型）
 6. 程式架構怎麼設計、為什麼這樣設計
 7. 每個檔案在做什麼
 8. 在 VS Code 上開始
@@ -101,6 +102,10 @@ python scripts/step1_check_data.py
 python scripts/step2_extract_features.py
 python scripts/step3_tune_on_val.py
 python scripts/step4_final_test.py
+# RQ2：ViT-B/16 特徵（同樣三步，加上 --extractor vit_b16；第一次會下載約 330 MB 權重）
+python scripts/step2_extract_features.py --extractor vit_b16
+python scripts/step3_tune_on_val.py --extractor vit_b16
+python scripts/step4_final_test.py --extractor vit_b16
 # RQ2：手工特徵（同樣三步，加上 --extractor handcrafted）
 python scripts/step2_extract_features.py --extractor handcrafted
 python scripts/step3_tune_on_val.py --extractor handcrafted
@@ -110,6 +115,15 @@ python scripts/step5_memory_compression.py
 ```
 
 想先確認程式能跑，step 3 到 5 可以加 `--config configs/quick.yaml`（搜尋範圍小很多）。
+
+**已經調過參數的特徵，只想加新模型**（例如 ResNet-18 加 One-Class SVM 和 GMM）：
+step 3 只調新模型就好，舊模型在 `tuning.csv` 和 `best_params.json` 裡的結果會保留；
+step 4 要跑全部模型（不加 `--models`），因為 `test_results.csv` 只會寫這次跑的模型。
+
+```bash
+python scripts/step3_tune_on_val.py --models ocsvm gmm
+python scripts/step4_final_test.py
+```
 
 **大概要跑多久**（我用真實大小的假資料在 4 核心 CPU 上量的，筆電差不多）：
 step 2 約 1 分鐘（第一次會另外下載約 45 MB 的 ResNet 權重）、step 3 約 2 分鐘、step 4 約 1 分鐘、
@@ -183,6 +197,37 @@ ResNet-18 已經在 ImageNet（約 120 萬張、1000 類）上訓練好，所以
 
 再接上「周圍 3×3 格子的平均」→ 每個 patch 50 維。最後用 **train 的平均與標準差做 z-score 標準化**，
 因為各特徵的單位差很多，不標準化的話，距離會被數值大的特徵主導。
+
+#### (C) Transformer 特徵：凍結的 ViT-B/16（報告後新增的第二個 pretrained 模型）
+
+**原理**：Vision Transformer 不用卷積，而是把照片切成 14×14 個 16×16 像素的小方塊，每塊變成一個 768 維的
+token，再經過 12 個 Transformer block。每個 block 裡的 self-attention 讓每個 token 都能參考「整張圖」的所有 token。
+跟 ResNet-18 一樣，用 ImageNet 訓練好的權重、完全凍結。
+
+**我們怎麼用**（`src/features/vit.py`）：
+
+```
+224×224×3 照片
+  1. 用 ImageNet 的平均 / 標準差做標準化（跟 ResNet 一樣）
+  2. 切成 14×14 個 16×16 小方塊 → 每塊一個 768 維 token，加上 class token 和位置編碼 (position embedding)
+  3. 往前算到第 9 個 block 就停（第 10 到 12 個不算）
+  4. 取第 6 和第 9 個 block 的輸出，丟掉 class token，各自過「下一個 block 的 LayerNorm」
+  5. 各自做 3×3 平均，接起來 → 14×14×1536
+```
+
+**為什麼選第 6 和第 9 個 block**：跟 ResNet 選 layer2 / layer3 同樣的相對深度（網路的一半和四分之三）；
+最後幾個 block 偏向 ImageNet 分類。**為什麼過 LayerNorm**：網路自己從來不直接用 token 的原始數值，
+每個 block 一開始都先做 LayerNorm，所以我們拿「下一個 block 看到的樣子」。
+
+**跟 ResNet-18 比，差在哪**（報告可以討論的點）：
+
+| | ResNet-18 | ViT-B/16 |
+|---|---|---|
+| 網格 | 28×28，每格 8×8 像素 | 14×14，每格 16×16 像素（比較粗，細刮痕可能更難定位） |
+| 每格看到的範圍 | 局部，越深層看越大（receptive field） | 每一層都能看整張圖（self-attention） |
+| 每個 patch 的維度 | 384 | 1536 |
+
+**驗證**：`tests/test_core.py` 確認我們自己拆開的 forward 和 torchvision 原本的 forward 結果完全一樣。
 
 **特徵存檔**：step 2 把所有特徵存成 `cache/metal_nut_<extractor>.npz`（float16 省一半空間），
 step 3 到 5 直接讀，不用每次重跑 CNN。
@@ -351,6 +396,57 @@ step 3 選參數的標準：validation 的 **mean AUROC = (image AUROC + pixel A
 **可以討論的點**：GA 可能「過度配合」validation（合成瑕疵），在 test 上不一定一樣好；
 把 validation 和 test 的分數並排，這本身就是有價值的發現。
 
+### 5.8 One-Class SVM 與 GMM（報告後新增的兩個正常模型）
+
+教授要我們多比一兩個模型。一般的 SVM、XGBoost 需要「正常」和「瑕疵」兩種標籤（監督式學習），
+我們的設定是只有正常資料，所以選它們的「只看正常資料」版本。
+
+**One-Class SVM**（`src/models/ocsvm_model.py`）
+
+直覺：在特徵空間畫一條「包住大部分正常 patch」的邊界。用 RBF kernel，所以邊界可以彎曲、分成好幾塊。
+邊界只由少數正常 patch（支持向量 support vectors）決定。
+
+```
+k(x, s) = exp(−γ‖x − s‖²)                     兩個 patch 越像，越接近 1
+score(x) = ρ − Σ αᵢ k(x, sᵢ)                   在邊界外 → 分數 > 0；越遠分數越高
+γ = gamma_scale / (D × 特徵變異數)              gamma_scale = 1 就是 sklearn 的預設 "scale"
+```
+
+| 參數 | 意思 | 怎麼決定 |
+|---|---|---|
+| `gamma_scale` | kernel 寬度。小 → 邊界很平滑、包住整團資料（像平均，跟 k-means 一樣可能把夾在正常 patch 中間的瑕疵也包進去）；大 → 邊界緊貼訓練 patch（越來越像 k-NN，但支持向量更多、更慢） | step 3 在 1 / 3 / 10 / 30 / 100 / 300 中選 |
+| `nu` | 最多幾 % 的訓練 patch 可以在邊界外 | 固定 0.1（我們用假資料測過，影響很小） |
+| `max_samples` | 只用 1 萬個隨機 patch 擬合 | 訓練時間大約跟 patch 數的平方成正比 |
+
+為什麼調 γ 不調 nu：用假資料試的時候，γ 從小到大，patch AUROC 從 0.26 變到 0.98；nu 改變不到 0.02。
+擬合用 sklearn（libsvm），打分數是我們自己的程式，單元測試確認和 sklearn 的 `decision_function` 一樣。
+缺點：離所有支持向量都很遠時，kernel 都接近 0，分數會「飽和」在 ρ，很不一樣的瑕疵可能拿到差不多的分數。
+
+**GMM 高斯混合模型**（`src/models/gmm_model.py`）
+
+直覺：跟 k-means 很像，也是 K 群，但每一群除了中心還有「形狀」（共變異矩陣 Σ）。
+沿著正常 patch 本來就會變化的方向離開中心，懲罰很小；往正常 patch 從不變化的方向離開，懲罰很大。
+這就是 Mahalanobis 距離。
+
+```
+p(x) = Σₖ πₖ N(x | μₖ, Σₖ)                    K 個高斯分佈的加權和
+score(x) = −log p(x)                            機率越低，越不正常
+K = 1 時：score(x) = ½ (x − μ)ᵀ Σ⁻¹ (x − μ) + 常數   （Mahalanobis 距離平方的一半）
+```
+
+| 參數 | 意思 | 怎麼決定 |
+|---|---|---|
+| `n_components` (K) | 幾個高斯分佈；K = 1 就是單一高斯 | step 3 在 1 / 2 / 4 / 8 中選 |
+| `reg_covar` | 每個 Σ 的對角線加上「平均特徵變異數 × 0.01」，讓幾百維的 Σ 一定可以求反矩陣 | 固定 |
+| `max_samples` | 用 2 萬個隨機 patch 擬合 | 速度 |
+
+跟我們的診斷實驗的關係：k-means 在 colour 上比較差，是因為它的距離混進了「正常 patch 也有的變化」(inside)。
+Mahalanobis 距離會把 inside 方向的距離縮小、outside 方向的放大，所以**預期 GMM 能改善 k-means 在 colour 上的弱點**。
+這是要用實驗驗證的假設，不是已知結果。
+
+擬合用 sklearn（EM 演算法），打分數是我們自己的程式（用每群反共變異矩陣的 Cholesky 分解），
+單元測試確認和 sklearn 的 `score_samples` 一樣。
+
 ---
 
 ## 6. 程式架構怎麼設計、為什麼這樣設計
@@ -425,15 +521,18 @@ mvtec_anomaly_project/
 | `data.py` | 讀 MVTec 資料夾結構、切 train / val、讀照片與 mask（resize + 裁切，兩者對齊） | `load_split`、`load_image`、`load_mask` |
 | `synthetic.py` | CutPaste 合成瑕疵 | `cutpaste`、`make_synthetic_set` |
 | `features/cnn.py` | 凍結的 ResNet-18 → 28×28×384 patch 特徵 | `ResNetPatchExtractor` |
+| `features/vit.py` | 凍結的 ViT-B/16 → 14×14×1536 patch 特徵 | `ViTPatchExtractor` |
 | `features/handcrafted.py` | HOG-style + LBP + 顏色 → 28×28×50 | `HandcraftedExtractor` |
 | `features/__init__.py` | 依設定檔選擇特徵擷取器 | `build_extractor` |
 | `cache.py` | 特徵快取的存檔 / 讀檔；設定不一致時警告 | `FeatureSet`、`save_features`、`load_features` |
 | `distances.py` | 分塊計算歐氏距離、k 近鄰距離 | `knn_distance`、`distance_matrix` |
 | `memory.py` | 記憶庫挑選：random、greedy coreset、k-means 中心 | `build_memory`、`greedy_coreset_indices` |
-| `models/base.py` | 三個模型共用的介面 | `PatchModel` |
+| `models/base.py` | 所有模型共用的介面 | `PatchModel` |
 | `models/pca_model.py` | PCA 正常子空間、還原誤差 | `PCAModel` |
 | `models/kmeans_model.py` | k-means 正常原型、到最近中心的距離 | `KMeansModel` |
 | `models/knn_model.py` | k-NN 記憶庫、到最近 k 個鄰居的距離 | `KNNModel` |
+| `models/ocsvm_model.py` | One-Class SVM 邊界（RBF kernel） | `OneClassSVMModel` |
+| `models/gmm_model.py` | 高斯混合模型、負對數機率 | `GMMModel` |
 | `models/__init__.py` | 建立 / 擬合模型的統一入口 | `build_model`、`fit_model`、`model_params` |
 | `postprocess.py` | 放大、平滑、整張分數、patch 被 mask 覆蓋的比例 | `upsample_maps`、`image_scores` |
 | `metrics.py` | AUROC、門檻指標、各瑕疵類型指標 | `image_auroc`、`pixel_auroc`、`fast_auroc` |

@@ -12,8 +12,10 @@ Keep it current: when a decision is made or a roadmap item is done, update this 
   (Hugging Face mirror `MSherbinii/mvtec-ad-metal-nut`; the original MVTec site is not available
   to us). Models learn from normal images only, output an image anomaly score and a pixel heatmap.
 - Research questions:
-  - RQ1: PCA vs k-means vs k-NN as the normal model (accuracy, memory, speed).
-  - RQ2: frozen ResNet-18 features vs handcrafted features (HOG-style, LBP, colour).
+  - RQ1: PCA vs k-means vs k-NN vs One-Class SVM vs GMM as the normal model (accuracy, memory, speed).
+  - RQ2: frozen ResNet-18 vs frozen ViT-B/16 vs handcrafted features (HOG-style, LBP, colour).
+  - One-Class SVM, GMM and ViT-B/16 were added after the presentation at the professor's request
+    (one more pretrained backbone, one or two more normal models).
   - RQ3 (main contribution): compress the k-NN memory bank with GA (single objective) and NSGA-II
     (two objectives: 1 - validation AUROC, kept fraction); compare with random, greedy coreset and
     k-means centers of the same size.
@@ -31,9 +33,10 @@ Keep it current: when a decision is made or a roadmap item is done, update this 
 ## Course rules (hard constraints)
 
 - Write our own implementation. Library building blocks are allowed (numpy, scipy, scikit-learn
-  KMeans / ROC, scikit-image LBP, torchvision ResNet-18 weights). Never copy code from anomaly-
+  KMeans / OneClassSVM / GaussianMixture / ROC, scikit-image LBP, torchvision ResNet-18 and
+  ViT-B/16 weights). Never copy code from anomaly-
   detection repositories (anomalib, the official PatchCore / PaDiM / CutPaste code, Kaggle notebooks).
-- The pretrained CNN is a frozen feature extractor only: no training or fine-tuning, no defect data.
+- The pretrained networks are frozen feature extractors only: no training or fine-tuning, no defect data.
 - Parameter selection is required and must use the validation set only (normal held-out images +
   CutPaste synthetic anomalies). The official test set is read only by steps 4 and 5 and is never
   used to choose anything. Do not add code that tunes on test results.
@@ -54,18 +57,20 @@ python scripts/step5_memory_compression.py            # step 5
 ```
 
 Common flags: `--config configs/quick.yaml` (small searches for checking), `--extractor
-{resnet18,handcrafted}`, `--category <name>`, `--models pca kmeans knn` (steps 3-4),
-`--skip-reference` (step 5). Scripts resolve paths from the project root, so they can be run from
+{resnet18,vit_b16,handcrafted}`, `--category <name>`, `--models pca kmeans knn ocsvm gmm` (steps 3-4),
+`--skip-reference` (step 5). Step 3 with `--models` keeps the other models' rows in `tuning.csv` and
+`best_params.json`; step 4 rewrites `test_results.csv` with only the models of that run, so run
+step 4 for all models. Scripts resolve paths from the project root, so they can be run from
 any folder.
 
 ## Architecture
 
 ```
 image (700x700) -> resize 256 -> center crop 224 -> uint8 (224, 224, 3)            src/data.py
-  -> patch features (28, 28, D): D = 384 resnet18 | 50 handcrafted                 src/features/
+  -> patch features (h, w, D): 28x28x384 resnet18 | 14x14x1536 vit_b16 | 28x28x50 handcrafted   src/features/
   -> cache/<category>_<extractor>.npz (float16)                                   src/cache.py
   -> patches (N * 784, D) -> model.fit(normal patches)                            src/models/
-  -> model.score_maps -> (N, 28, 28) -> bilinear 224 + Gaussian sigma 4           src/postprocess.py
+  -> model.score_maps -> (N, h, w) -> bilinear 224 + Gaussian sigma 4             src/postprocess.py
   -> image score = max of the map -> AUROC, threshold metrics                     src/metrics.py
 ```
 
@@ -73,8 +78,15 @@ image (700x700) -> resize 256 -> center crop 224 -> uint8 (224, 224, 3)         
   tests and notebooks). Steps communicate through files (cache, csv, json).
 - All settings live in `configs/default.yaml`; `quick.yaml` extends it via `base:`.
 - Models share `PatchModel` (`src/models/base.py`): `fit(patches)`, `score_patches(patches)`,
-  `score_maps(feats)`, `memory_mb()`. `fit_model()` fits PCA / k-means on a random subset of
-  `max_fit_patches` training patches and gives k-NN all training patches (its sampler chooses).
+  `score_maps(feats)`, `memory_mb()`. `fit_model()` fits PCA / k-means / One-Class SVM / GMM on a
+  random subset of `max_fit_patches` training patches (One-Class SVM and GMM take a smaller subset,
+  their own `max_samples`) and gives k-NN all training patches (its sampler chooses).
+- One-Class SVM and GMM are fitted with scikit-learn; their scoring is our own numpy code, checked
+  against scikit-learn in `tests/test_core.py`. One-Class SVM is tuned on `gamma_scale` (kernel
+  width), not nu: on a test with fake data nu changed patch AUROC by less than 0.02, gamma by 0.7.
+- ViT-B/16: tokens after blocks 6 and 9 (same relative depth as ResNet layer2 / layer3), passed
+  through the next block's LayerNorm, class token dropped, 3x3 average; checked against
+  torchvision's own forward in `tests/test_core.py`.
 - Shared evaluation: `src/evaluation.py` (`score_images`, `auroc_metrics`, `alarm_threshold`).
   Selection criterion in step 3: mean of validation image AUROC and pixel AUROC.
 - Step 5: candidate pool = `n_candidates` k-means centers; a genome is a boolean mask over the
@@ -84,8 +96,9 @@ image (700x700) -> resize 256 -> center crop 224 -> uint8 (224, 224, 3)         
 - Outputs: `results/<category>/<extractor>/` (step 3), `.../test/` (step 4), `.../compression/`
   (step 5), `results/<category>/summary_test.csv` (all extractors), `results/<category>/data/` (step 1).
 
-Methods: course topics = PCA, k-means, k-NN, GA, NSGA-II, ROC / validation. Additional =
-frozen ResNet-18 features, HOG-style / LBP features, CutPaste, greedy coreset, Gaussian smoothing.
+Methods: course topics = PCA, k-means, k-NN, SVM, GA, NSGA-II, ROC / validation. Additional =
+frozen ResNet-18 and ViT-B/16 features, HOG-style / LBP features, CutPaste, greedy coreset, Gaussian
+mixture, Gaussian smoothing.
 
 ## Conventions
 
@@ -115,15 +128,24 @@ frozen ResNet-18 features, HOG-style / LBP features, CutPaste, greedy coreset, G
 
 - [x] Pipeline code (steps 0-5), unit tests, README. Smoke-tested on a small synthetic MVTec-like
       dataset with a randomly initialised ResNet (no real numbers yet).
-- [ ] Download metal_nut and run steps 1-4 with resnet18; sanity-check figures and numbers.
-- [ ] Steps 2-4 with `--extractor handcrafted` (RQ2).
+- [x] Download metal_nut and run steps 1-4 with resnet18; sanity-check figures and numbers.
+- [x] Steps 2-4 with `--extractor handcrafted` (RQ2).
 - [ ] Step 5 with the default config (RQ3); check GA / NSGA-II convergence plots.
 - [ ] Decide whether more categories are needed (VisA is a CC BY 4.0 option) - discuss first.
 - [ ] Report (at most 10 pages), figures in `report/figures/`, slides, contribution table.
+- [x] Presentation given; ResNet-18 results: kNN 0.978 image / 0.971 pixel AUROC.
+- [x] Code for ViT-B/16, One-Class SVM and GMM (2026-12-03), tested on fake data only.
+- [x] Step 3 `--models ocsvm gmm` + step 4 for resnet18; steps 2-4 for vit_b16 (2026-12-03).
+      Test image AUROC: resnet18 kNN 0.978 / GMM 0.973; vit_b16 GMM 1.000 / PCA 0.998 / kNN 0.994.
+      GMM chose n_components = 8, the top of the grid, for both extractors.
+- [x] The teammate runs step 3 `--models ocsvm gmm` and step 4 for handcrafted.
+- [x] Handcrafted features are implemented by the teammate's `hog_lbp` package, now merged; see
+      `hog_lbp/README.md` for how to run it.
 
 ## Git workflow
 
-- Branch per task (`feature/<short-name>`), pull request, the other member reviews before merge.
+- Branch per task (`feature/<short-name>`). Work on a feature branch; merge into main with --no-ff
+  after tests pass. Pull requests are optional.
 - Suggested ownership: Member A = `src/features`, `src/models`, steps 2-4, RQ1/RQ2 writing;
   Member B = `src/optimize`, `src/memory.py`, step 5, RQ3 writing and figures. Shared: config,
   evaluation, README, report.
