@@ -20,6 +20,7 @@ as an additional experiment but is not reported in the final report.
   vs handcrafted features?
 - **RQ3** How small can the k-NN memory bank become when GA / NSGA-II choose its content, compared
   with random sampling, greedy coreset sampling and k-means centers of the same size?
+  (additional experiment, not reported in the final report)
 
 ## Setup
 
