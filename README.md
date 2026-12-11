@@ -62,9 +62,10 @@ check that everything works.
 | 4 | `python scripts/step4_final_test.py` | evaluate once on the test set | `test/test_results.csv`, heatmaps, ROC |
 | 5 | `python scripts/step5_memory_compression.py` | memory-bank compression with GA / NSGA-II | `compression/*.csv`, `memory_tradeoff.png` |
 
-For RQ2, run steps 2 to 4 again with `--extractor vit_b16` and with `--extractor handcrafted`;
-step 4 then writes `results/metal_nut/summary_test.csv` with every feature type. The first ViT run
-downloads about 330 MB of weights.
+For RQ2, run steps 2 to 4 again with `--extractor vit_b16`. Step 4 then writes
+`results/metal_nut/summary_test.csv` with both pretrained feature types. The handcrafted results in
+the report come from the hog_lbp pipeline (see Handcrafted features below); `--extractor handcrafted`
+is an earlier, simpler baseline. The first ViT run downloads about 330 MB of weights.
 
 To add a model to features that were already tuned, tune only the new models (the other models'
 rows in `tuning.csv` and `best_params.json` are kept), then run step 4 for all models:
