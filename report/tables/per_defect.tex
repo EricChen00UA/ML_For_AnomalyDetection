@@ -1,0 +1,23 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Per-defect results on the metal\_nut test set. Each cell: AUROC of that defect type vs.\ good images (recall at the validation threshold). Last column: false-alarm rate on the 22 good images. Best AUROC per defect in bold.}
+\label{tab:per_defect}
+\begin{tabular}{llccccc}
+\toprule
+Features & Model & Bent (25) & Color (22) & Flip (23) & Scratch (23) & FPR good $\downarrow$ \\
+\midrule
+\multirow{5}{*}{ResNet-18} & PCA & 0.975 (0.96) & 0.909 (0.91) & \textbf{1.000} (1.00) & 0.785 (0.65) & 0.27 \\
+ & k-means & 0.980 (0.84) & 0.795 (0.55) & \textbf{1.000} (1.00) & 0.822 (0.26) & 0.00 \\
+ & k-NN & 0.996 (1.00) & 0.961 (0.95) & \textbf{1.000} (1.00) & 0.951 (0.91) & 0.18 \\
+ & OC-SVM & 0.982 (0.92) & 0.893 (0.82) & \textbf{1.000} (1.00) & 0.878 (0.87) & 0.18 \\
+ & GMM & 0.996 (1.00) & 0.983 (0.86) & \textbf{1.000} (1.00) & 0.911 (0.83) & 0.05 \\
+\midrule
+\multirow{5}{*}{ViT-B/16} & PCA & \textbf{1.000} (1.00) & 0.996 (1.00) & \textbf{1.000} (1.00) & 0.996 (1.00) & 0.27 \\
+ & k-means & 0.991 (0.96) & 0.938 (0.82) & \textbf{1.000} (1.00) & 0.994 (0.96) & 0.05 \\
+ & k-NN & 0.998 (1.00) & 0.977 (1.00) & \textbf{1.000} (1.00) & \textbf{1.000} (1.00) & 0.50 \\
+ & OC-SVM & 0.996 (1.00) & 0.959 (0.95) & \textbf{1.000} (1.00) & \textbf{1.000} (1.00) & 0.23 \\
+ & GMM & \textbf{1.000} (1.00) & \textbf{1.000} (1.00) & \textbf{1.000} (1.00) & \textbf{1.000} (1.00) & 0.14 \\
+\bottomrule
+\end{tabular}
+\end{table}
